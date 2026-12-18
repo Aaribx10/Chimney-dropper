@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chimney-dropper</title>
+    <link rel="stylesheet" href="style.css"> 
+</head>
+<body>
+    <div class="hud" aria-label="Game-HUD">
+        <div class="stats">
+            <div class="stat"><span>SCORE</span><strong id="scoreVal">0</strong></div>
+            <div class="stat"><span>BEST</span><strong id="bestVal">0</strong></div>
+            <div class="stat"><span>COMBO</span><strong id="comboVal" class="combo-badge">x1</strong></div>
+            <div class="stat"><span>LIVES</span><strong id="livesVal">3</strong></div>
+        </div>
+        <div class="controls-bar">
+            <button id="mute-Btn" type="button" title="Toggle Sound (M)">Sound: ON </button>
+            <button id="pause-Btn" type="button" title="Pause Game (P)">Pause</button>
+        </div>
+    </div>
+    <div class="stage-wrapper">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+        <div id="overlay" class="overlay">
+            <h1 id="overlayTitle">Chimney Dropper</h1>
+            <p id="overlayDesc"> Steer across the winter sky and drop gift parcels straight into moving 
+                chimneys to build combos.
+            </p>
+            <div id="finalScoreText" class="final-score hidden"></div>
+            <button id="startBtn" class="primary" type="button"> Start Delivering. </button>
+            <div class="key-hints">
+                Move:  ←/→ or A/D or Drag • Drop: Space / ↓ / Click • Pause: P • Mute: M
+            </div>
+        </div>
+    </div>
+    <script type="module" src="script.js"></script>
+</body>
+</html>
