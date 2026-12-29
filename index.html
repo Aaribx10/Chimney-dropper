@@ -1,42 +1,49 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chimney Dropper — Holiday Arcade</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title> Gift Santa Game</title>
+  <link rel="stylesheet" src="style.css" />
+
 </head>
 <body>
-  <div class="hud" aria-label="Game HUD">
-    <div class="stats">
-      <div class="stat"><span>SCORE</span><strong id="scoreVal">0</strong></div>
-      <div class="stat"><span>BEST</span><strong id="bestVal">0</strong></div>
-      <div class="stat"><span>COMBO</span><strong id="comboVal" class="combo-badge">x1</strong></div>
-      <div class="stat"><span>LIVES</span><strong id="livesVal">3</strong></div>
-    </div>
-    <div class="controls-bar">
-      <button id="muteBtn" type="button" title="Toggle Sound (M)">Sound: ON</button>
-      <button id="pauseBtn" type="button" title="Pause Game (P)">Pause</button>
-    </div>
-  </div>
-
-  <div class="stage-wrapper">
-    <canvas id="gameCanvas" width="800" height="600"></canvas>
-
-    <div id="overlay" class="overlay">
-      <h1 id="overlayTitle">Chimney Dropper</h1>
-      <p id="overlayDesc">
-        Steer across the winter night sky and drop gift parcels straight into moving chimneys to build combos.
-      </p>
-      <div id="finalScoreText" class="final-score hidden"></div>
-      <button id="startBtn" class="primary" type="button">Start Delivering</button>
-      <div class="key-hints">
-        Move: ←/→ or A/D or Drag • Drop: Space / ↓ / Click • Pause: P • Mute: M
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="script.js"></script>
+       <main class="cabinet">
+        <header class="scoreboard" aria-label="Game Status">
+          <div class="readout">
+            <span class="readout">SCORE</span>
+            <span id="score" class="value">0000</span>
+          </div>
+          <div class="readout">
+            <span class="label"> HIGH </span>
+            <span id="best" class="value">0000</span>
+          </div>
+          <div class="readout streak">
+            <span class="label">LIVES</span>
+            <span id="chain" class="value">1x</span>
+          </div>
+          <div class="readout">
+            <span class="label"> LIVES </span>
+            <span id="lives" class="value hearts" aria-label="3 LIVES remaining."> ♦ ♦ ♦ </span>
+          </div>
+          <div class="actions">
+            <button id="audio-btn" class="ctrl-btn" type="button" title=" Mute / UnMute (M)">SFX ON</button>
+            <button id="pause-btn" class="ctrl-btn" type="button" title=" Pause / Resume (P)">PAUSE</button>
+          </div>
+        </header>
+        <div class="viewport">
+          <canvas id="stage" width="800" height="560"></canvas>
+           <section id="sheet" class="sheet" aria-live="polite">
+              <h1 id="sheet-title">GIFT SANTA GAME</h1>
+              <p id="sheet-copy">
+                Drop presents and have fun!
+              </p>
+              <p id="sheet-score" class="summary" hidden></p>
+              <button id="play-btn" class="launch-btn" type="button"> BEGIN ROUTE </button>
+              <p class="controls-note">← / → or A / D to steer · Space / Click to drop · P pause · M sound</p>
+           </section>
+        </div>
+       </main>
+       <script type="module" src="script.js"></script>
 </body>
 </html>
-
