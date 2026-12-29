@@ -1,19 +1,17 @@
-const STORAGE_KEY = "chimney_dropper_best_v1";
-
-export function loadBestScore() {
+const KEY = "soot_and_ribbon.hi";
+export function readHighScore() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const parsed = Number.parseInt(saved || "0", 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    const raw = window.localStorage.getItem(KEY);
+    const n = parseInt(raw ?? "0", 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
   } catch {
     return 0;
   }
 }
-
-export function saveBestScore(value) {
+export function writeHighScore(score) {
   try {
-    localStorage.setItem(STORAGE_KEY, String(value));
+    window.localStorage.setItem(KEY, String(Math.floor(score)));
   } catch {
-    // Ignore storage restrictions in sandboxed environments
+    
   }
 }

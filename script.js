@@ -1,474 +1,607 @@
-import { SoundEngine } from "./sound.js";
-import { loadBestScore, saveBestScore } from "./storage.js";
+import { Foley } from "./audio.js";
+import { readHighScore, writeHighScore } from "./store.js";
 
-const canvas = document.getElementById("gameCanvas");
+const canvas = document.getElementById("stage");
 const ctx = canvas.getContext("2d");
-const WIDTH = canvas.width;
-const HEIGHT = canvas.height;
-const ROOF_Y = HEIGHT - 92;
 
-const scoreEl = document.getElementById("scoreVal");
-const bestEl = document.getElementById("bestVal");
-const comboEl = document.getElementById("comboVal");
-const livesEl = document.getElementById("livesVal");
-const muteBtn = document.getElementById("muteBtn");
-const pauseBtn = document.getElementById("pauseBtn");
-const overlay = document.getElementById("overlay");
-const overlayTitle = document.getElementById("overlayTitle");
-const overlayDesc = document.getElementById("overlayDesc");
-const finalScoreText = document.getElementById("finalScoreText");
-const startBtn = document.getElementById("startBtn");
+const W = canvas.width;
+const H = canvas.height;
+const ROOF_Y = H - 86;
+const GRAVITY = 650;
+const MAX_ACTIVE_PARCELS = 4;
 
-const sound = new SoundEngine();
-const GIFT_COLORS = ["#ff5964", "#4be3ac", "#ffd166", "#5bc0eb", "#c77dff"];
-
-const state = {
-  mode: "title", // "title" | "playing" | "paused" | "gameover"
-  score: 0,
-  bestScore: loadBestScore(),
-  combo: 1,
-  lives: 3,
-  dropCooldown: 0,
-  shakeTimer: 0,
-  shakeIntensity: 0,
-  sleigh: {
-    x: WIDTH / 2,
-    y: 92,
-    vx: 0,
-    width: 76,
-    height: 28
-  },
-  parcels: [],
-  chimneys: [],
-  particles: [],
-  popups: [],
-  stars: Array.from({ length: 48 }, (_, i) => ({
-    x: (i * 173) % WIDTH,
-    y: (i * 97) % (ROOF_Y - 40),
-    r: i % 3 === 0 ? 2 : 1.2,
-    phase: i * 0.7
-  })),
-  snow: Array.from({ length: 55 }, (_, i) => ({
-    x: (i * 131) % WIDTH,
-    y: (i * 89) % HEIGHT,
-    r: 1.5 + (i % 3),
-    vy: 28 + (i % 4) * 14,
-    drift: ((i % 5) - 2) * 8
-  })),
-  keys: {
-    left: false,
-    right: false
-  },
-  pointerActive: false,
-  pointerTargetX: null,
-  elapsed: 0
+const ui = {
+  score: document.getElementById("score"),
+  best: document.getElementById("best"),
+  chain: document.getElementById("chain"),
+  lives: document.getElementById("lives"),
+  audioBtn: document.getElementById("audio-btn"),
+  pauseBtn: document.getElementById("pause-btn"),
+  sheet: document.getElementById("sheet"),
+  sheetTitle: document.getElementById("sheet-title"),
+  sheetCopy: document.getElementById("sheet-copy"),
+  sheetScore: document.getElementById("sheet-score"),
+  playBtn: document.getElementById("play-btn"),
 };
 
-function createChimneys() {
-  const specs = [
-    { x: 140, w: 68, vx: 78, dir: 1 },
-    { x: 400, w: 64, vx: -95, dir: -1 },
-    { x: 650, w: 68, vx: 84, dir: 1 }
+const WRAPS = [
+  { body: "#b83a2d", ribbon: "#ecc27a" },
+  { body: "#4b7f5a", ribbon: "#f2e8d5" },
+  { body: "#c49a52", ribbon: "#7a2c24" },
+  { body: "#496a81", ribbon: "#ecc27a" },
+  { body: "#7f4f63", ribbon: "#f2e8d5" },
+];
+
+const sfx = new Foley();
+
+// Fixed background village geometry so it never flickers
+const skyline = [
+  { x: 0, w: 120, h: 118, gable: true, wins: [[26, 40], [72, 40]] },
+  { x: 116, w: 96, h: 86, gable: false, wins: [[24, 30], [58, 30]] },
+  { x: 208, w: 132, h: 132, gable: true, wins: [[34, 46], [80, 46], [56, 86]] },
+  { x: 336, w: 110, h: 98, gable: false, wins: [[26, 36], [68, 36]] },
+  { x: 444, w: 140, h: 140, gable: true, wins: [[34, 52], [86, 52]] },
+  { x: 580, w: 108, h: 92, gable: false, wins: [[26, 32], [68, 32]] },
+  { x: 684, w: 118, h: 124, gable: true, wins: [[30, 42], [74, 42]] },
+];
+
+const stars = Array.from({ length: 46 }, (_, i) => ({
+  x: (i * 197 + 23) % W,
+  y: (i * 79 + 15) % (ROOF_Y - 120),
+  r: i % 5 === 0 ? 1.8 : 1.1,
+  twinkle: i * 1.13,
+}));
+
+const snow = Array.from({ length: 60 }, (_, i) => ({
+  x: (i * 149) % W,
+  y: (i * 93) % H,
+  r: 1.1 + (i % 3) * 0.9,
+  vy: 24 + (i % 4) * 11,
+  sway: 0.6 + (i % 3) * 0.4,
+  phase: i * 0.85,
+}));
+
+const game = {
+  phase: "title", // title | running | paused | over
+  score: 0,
+  best: readHighScore(),
+  chain: 1,
+  lives: 3,
+  clock: 0,
+  dropDelay: 0,
+  shake: 0,
+  sleigh: { x: W / 2, y: 88, vx: 0, w: 80, h: 28 },
+  parcels: [],
+  flues: [],
+  sparks: [],
+  smoke: [],
+  popups: [],
+  keys: { left: false, right: false },
+  dragging: false,
+  targetX: null,
+};
+
+function makeFlues() {
+  return [
+    { x: 150, w: 66, h: 58, speed: 74, dir: 1, bounce: 0, smokeCd: 0.2 },
+    { x: 400, w: 62, h: 66, speed: 92, dir: -1, bounce: 0, smokeCd: 0.5 },
+    { x: 645, w: 66, h: 56, speed: 80, dir: 1, bounce: 0, smokeCd: 0.1 },
   ];
-  return specs.map((s) => ({
-    x: s.x,
-    w: s.w,
-    h: 54,
-    baseVx: s.vx,
-    dir: s.dir,
-    pulse: 0
-  }));
 }
 
-function syncHud() {
-  scoreEl.textContent = String(state.score);
-  bestEl.textContent = String(state.bestScore);
-  comboEl.textContent = `x${state.combo}`;
-  livesEl.textContent = String(state.lives);
-  pauseBtn.textContent = state.mode === "paused" ? "Resume" : "Pause";
-  muteBtn.textContent = sound.muted ? "Sound: OFF" : "Sound: ON";
+function padScore(n) {
+  return String(Math.floor(n)).padStart(4, "0");
 }
 
-function resetGame() {
-  state.score = 0;
-  state.combo = 1;
-  state.lives = 3;
-  state.dropCooldown = 0;
-  state.shakeTimer = 0;
-  state.shakeIntensity = 0;
-  state.elapsed = 0;
-  state.sleigh.x = WIDTH / 2;
-  state.sleigh.vx = 0;
-  state.parcels = [];
-  state.chimneys = createChimneys();
-  state.particles = [];
-  state.popups = [];
-  syncHud();
+function updateHud() {
+  ui.score.textContent = padScore(game.score);
+  ui.best.textContent = padScore(game.best);
+  ui.chain.textContent = `${game.chain}x`;
+  ui.lives.textContent = game.lives > 0 ? Array(game.lives).fill("♦").join(" ") : "—";
+  ui.lives.setAttribute("aria-label", `${game.lives} lives remaining`);
+  ui.audioBtn.textContent = sfx.muted ? "SFX OFF" : "SFX ON";
+  ui.pauseBtn.textContent = game.phase === "paused" ? "RESUME" : "PAUSE";
 }
 
-function startGame() {
-  resetGame();
-  state.mode = "playing";
-  overlay.classList.add("hidden");
-  finalScoreText.classList.add("hidden");
-  sound.ensureContext();
-  syncHud();
+function resetRun() {
+  game.score = 0;
+  game.chain = 1;
+  game.lives = 3;
+  game.dropDelay = 0;
+  game.shake = 0;
+  game.sleigh.x = W / 2;
+  game.sleigh.vx = 0;
+  game.parcels = [];
+  game.flues = makeFlues();
+  game.sparks = [];
+  game.smoke = [];
+  game.popups = [];
+  updateHud();
 }
 
-function triggerGameOver() {
-  state.mode = "gameover";
-  if (state.score > state.bestScore) {
-    state.bestScore = state.score;
-    saveBestScore(state.bestScore);
+function startRun() {
+  resetRun();
+  game.phase = "running";
+  ui.sheet.hidden = true;
+  sfx.unlock();
+}
+
+function finishRun() {
+  game.phase = "over";
+  if (game.score > game.best) {
+    game.best = game.score;
+    writeHighScore(game.best);
   }
-  syncHud();
-  overlayTitle.textContent = "Shift Complete!";
-  overlayDesc.textContent = "All parcels delivered or missed. Ready for another run?";
-  finalScoreText.textContent = `Final Score: ${state.score}   	  Best: ${state.bestScore}`;
-  finalScoreText.classList.remove("hidden");
-  startBtn.textContent = "Play Again";
-  overlay.classList.remove("hidden");
+  updateHud();
+  ui.sheetTitle.textContent = "Dawn Broke";
+  ui.sheetCopy.textContent = "The sleigh is empty and the village is waking. Ready for another pass?";
+  ui.sheetScore.textContent = `Delivered: ${game.score}  ·  Best: ${game.best}`;
+  ui.sheetScore.hidden = false;
+  ui.playBtn.textContent = "Fly Again";
+  ui.sheet.hidden = false;
 }
-	 
+
 function togglePause() {
-  if (state.mode === "playing") {
-    state.mode = "paused";
-    overlayTitle.textContent = "Paused";
-    overlayDesc.textContent = "Take a breather. Press P or click Resume to keep delivering.";
-    finalScoreText.classList.add("hidden");
-    startBtn.textContent = "Resume";
-    overlay.classList.remove("hidden");				
-    syncHud();
-  } else if (state.mode === "paused") {
-    state.mode = "playing";
-    overlay.classList.add("hidden");
-    syncHud();
+  if (game.phase === "running") {
+    game.phase = "paused";
+    ui.sheetTitle.textContent = "Paused";
+    ui.sheetCopy.textContent = "Press P or click Resume when you're ready to continue.";
+    ui.sheetScore.hidden = true;
+    ui.playBtn.textContent = "Resume";
+    ui.sheet.hidden = false;
+    updateHud();
+  } else if (game.phase === "paused") {
+    game.phase = "running";
+    ui.sheet.hidden = true;
+    updateHud();
   }
 }
 
-function spawnParticles(x, y, color, count = 14) {
+function emitSparks(x, y, color, count) {
   for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-    const speed = 60 + Math.random() * 150;
-    state.particles.push({
+    const ang = -Math.PI * Math.random() + (Math.random() - 0.5) * 0.4;
+    const spd = 70 + Math.random() * 140;
+    game.sparks.push({
       x,
       y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 40,
-      size: 3 + Math.random() * 4,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 30,
+      size: 2.5 + Math.random() * 3.5,
       color,
-      life: 0.45 + Math.random() * 0.25,
-      maxLife: 0.7
+      life: 0.4 + Math.random() * 0.3,
+      maxLife: 0.7,
     });
   }
 }
 
-function spawnPopup(x, y, text, color) {
-  state.popups.push({
-    x,
-    y,
-    vy: -55,
-    text,
-    color,
-    life: 0.85
-  });
+function floatText(x, y, text, color) {
+  game.popups.push({ x, y, text, color, vy: -48, life: 0.9 });
 }
 
-function triggerShake(intensity, duration) {
-  state.shakeIntensity = Math.max(state.shakeIntensity, intensity);
-  state.shakeTimer = Math.max(state.shakeTimer, duration);
-}
+function releaseParcel() {
+  if (game.phase !== "running" || game.dropDelay > 0) return;
+  if (game.parcels.length >= MAX_ACTIVE_PARCELS) return;
 
-function dropParcel() {
-  if (state.mode !== "playing") return;
-  if (state.dropCooldown > 0) return;
-  if (state.parcels.length >= 4) return;
-
-  const color = GIFT_COLORS[Math.floor(Math.random() * GIFT_COLORS.length)];
-  state.parcels.push({
-    x: state.sleigh.x,
-    y: state.sleigh.y + 18,
-    vx: state.sleigh.vx * 0.35,
-    vy: 140,
+  const wrap = WRAPS[Math.floor(Math.random() * WRAPS.length)];
+  game.parcels.push({
+    x: game.sleigh.x,
+    y: game.sleigh.y + 18,
+    vx: game.sleigh.vx * 0.32,
+    vy: 130,
     size: 22,
-    rotation: 0,
-    vRot: (Math.random() - 0.5) * 4,
-    color,
-    ribbon: color === "#ffd166" ? "#ff5964" : "#ffd166"
+    rot: 0,
+    spin: (Math.random() - 0.5) * 3.6,
+    body: wrap.body,
+    ribbon: wrap.ribbon,
   });
 
-  state.dropCooldown = 0.28;
-  sound.drop();
+  game.dropDelay = 0.28;
+  sfx.drop();
 }
 
-function registerMiss(x, y, label = "MISS!") {
-  state.combo = 1;
-  state.lives -= 1;
-  sound.miss();
-  triggerShake(7, 0.22);
-  spawnParticles(x, y, "#ff5964", 12);
-  spawnPopup(x, y - 10, label, "#ff5964");
-  syncHud();
-
-  if (state.lives <= 0) {
-    triggerGameOver();
-  }
+function loseLife(x, y, label) {
+  game.chain = 1;
+  game.lives -= 1;
+  game.shake = 0.22;
+  sfx.thud();
+  emitSparks(x, y, "#d97a68", 10);
+  floatText(x, y - 14, label, "#e58975");
+  updateHud();
+  if (game.lives <= 0) finishRun();
 }
 
-function update(dt) {
-  state.elapsed += dt;
+function step(dt) {
+  game.clock += dt;
 
-  for (const flake of state.snow) {
-    flake.y += flake.vy * dt;
-    flake.x += (flake.drift + Math.sin(state.elapsed * 1.5 + flake.y * 0.02) * 12) * dt;
-    if (flake.y > HEIGHT) {
-      flake.y = -6;
-      flake.x = (flake.x + WIDTH) % WIDTH;
+  // Ambient snow keeps drifting even on title/pause
+  for (const f of snow) {
+    f.y += f.vy * dt;
+    f.x += Math.sin(game.clock * f.sway + f.phase) * 14 * dt;
+    if (f.y > H) {
+      f.y = -6;
+      f.x = Math.random() * W;
     }
-    if (flake.x < 0) flake.x += WIDTH;
-    if (flake.x >= WIDTH) flake.x -= WIDTH;
+    if (f.x < 0) f.x += W;
+    if (f.x > W) f.x -= W;
   }
 
-  if (state.mode !== "playing") return;
+  if (game.phase !== "running") return;
 
-  if (state.dropCooldown > 0) {
-    state.dropCooldown = Math.max(0, state.dropCooldown - dt);
+  if (game.dropDelay > 0) game.dropDelay = Math.max(0, game.dropDelay - dt);
+  if (game.shake > 0) game.shake = Math.max(0, game.shake - dt);
+
+  // Sleigh steering
+  const accel = 2300;
+  const maxVx = 460;
+  const dir = (game.keys.right ? 1 : 0) - (game.keys.left ? 1 : 0);
+
+  if (dir !== 0) {
+    game.sleigh.vx = Math.max(-maxVx, Math.min(maxVx, game.sleigh.vx + dir * accel * dt));
+  } else if (game.dragging && game.targetX !== null) {
+    const delta = game.targetX - game.sleigh.x;
+    game.sleigh.vx = Math.max(-maxVx, Math.min(maxVx, delta * 9.5));
+  } else {
+    game.sleigh.vx *= Math.pow(0.0018, dt);
+    if (Math.abs(game.sleigh.vx) < 3) game.sleigh.vx = 0;
   }
 
-  if (state.shakeTimer > 0) {
-    state.shakeTimer = Math.max(0, state.shakeTimer - dt);
-  }
-	
-  const accel = 2200;
-  const maxSpeed = 460;
-  let moveDir = 0;
-  if (state.keys.left) moveDir -= 1;
-  if (state.keys.right) moveDir += 1;
-
-  if (moveDir !== 0) {
-    state.sleigh.vx += moveDir * accel * dt;
-    state.sleigh.vx = Math.max(-maxSpeed, Math.min(maxSpeed, state.sleigh.vx));
-  } else  if (state.pointerActive && state.pointerTargetX !== null) {
-    const diff = state.pointerTargetX - state.sleigh.x;
-    state.sleigh.vx = Math.max(-maxSpeed, Math.min(maxSpeed, diff * 10));
-  } else { 
-    const damping = Math.pow(0.0015, dt);
-    state.sleigh.vx *= damping;
-    if (Math.abs(state.sleigh.vx) < 4) state.sleigh.vx = 0;
+  game.sleigh.x += game.sleigh.vx * dt;
+  const pad = game.sleigh.w * 0.5 + 18;
+  if (game.sleigh.x < pad) {
+    game.sleigh.x = pad;
+    game.sleigh.vx = 0;
+  } else if (game.sleigh.x > W - pad) {
+    game.sleigh.x = W - pad;
+    game.sleigh.vx = 0;
   }
 
-  state.sleigh.x += state.sleigh.vx * dt;
-  const margin = state.sleigh.width * 0.5 + 18;
-  if (state.sleigh.x < margin) {
-    state.sleigh.x = margin;
-    state.sleigh.vx = 0;
-  } else if (state.sleigh.x > WIDTH - margin) {
-    state.sleigh.x = WIDTH - margin;
-    state.sleigh.vx = 0;
-  }
-
-  const speedMultiplier = 1 + Math.min(state.score / 2500, 1.1);
-  for (const ch of state.chimneys) {
-    ch.x += ch.baseVx * ch.dir * speedMultiplier * dt;
-    const halfW = ch.w * 0.5;
-    if (ch.x - halfW < 24) {
-      ch.x = 24 + halfW;
-      ch.dir = 1;
-    } else if (ch.x + halfW > WIDTH - 24) {
-      ch.x = WIDTH - 24 - halfW;
-      ch.dir = -1;
+  // Chimney patrol + rising smoke
+  const pace = 1 + Math.min(game.score / 2600, 1.05);
+  for (const fl of game.flues) {
+    fl.x += fl.speed * fl.dir * pace * dt;
+    const hw = fl.w * 0.5;
+    if (fl.x - hw < 26) {
+      fl.x = 26 + hw;
+      fl.dir = 1;
+    } else if (fl.x + hw > W - 26) {
+      fl.x = W - 26 - hw;
+      fl.dir = -1;
     }
-    if (ch.pulse > 0) {
-      ch.pulse = Math.max(0, ch.pulse - dt * 3);
+    if (fl.bounce > 0) fl.bounce = Math.max(0, fl.bounce - dt * 4);
+
+    fl.smokeCd -= dt;
+    if (fl.smokeCd <= 0) {
+      fl.smokeCd = 0.28 + Math.random() * 0.22;
+      game.smoke.push({
+        x: fl.x + (Math.random() - 0.5) * 14,
+        y: ROOF_Y - fl.h - 4,
+        r: 5 + Math.random() * 4,
+        vy: -22 - Math.random() * 14,
+        vx: 10 + Math.random() * 10,
+        life: 1.4,
+        maxLife: 1.4,
+      });
     }
   }
 
-  const gravity = 640;
-  for (let i = state.parcels.length - 1; i >= 0; i--) {
-    const p = state.parcels[i];
-    p.vy += gravity * dt;
+  // Falling parcels & collision checks
+  for (let i = game.parcels.length - 1; i >= 0; i--) {
+    const p = game.parcels[i];
+    p.vy += GRAVITY * dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.rotation += p.vRot * dt;
+    p.rot += p.spin * dt;
 
-    const halfP = p.size * 0.5;
-    if (p.x - halfP < 12) {
-      p.x = 12 + halfP;
+    const half = p.size * 0.5;
+    if (p.x - half < 10) {
+      p.x = 10 + half;
       p.vx = Math.abs(p.vx) * 0.4;
-    } else if (p.x + halfP > WIDTH - 12) {
-      p.x = WIDTH - 12 - halfP;
+    } else if (p.x + half > W - 10) {
+      p.x = W - 10 - half;
       p.vx = -Math.abs(p.vx) * 0.4;
     }
 
-    let handled = false;
-    const parcelBottom = p.y + halfP;
-    const chimneyTop = ROOF_Y - state.chimneys[0].h;
-
-    if (parcelBottom >= chimneyTop && p.y - halfP <= ROOF_Y) {
-      for (const ch of state.chimneys) {
-        const chLeft = ch.x - ch.w * 0.5;
-        const chRight = ch.x + ch.w * 0.5;
-        const overlapsX = p.x + halfP * 0.65 >= chLeft && p.x - halfP * 0.65 <= chRight;
-        if (overlapsX) {
-          const earned = 100 * state.combo;
-          state.score += earned;
-          if (state.score > state.bestScore) {
-            state.bestScore = state.score;
-            saveBestScore(state.bestScore);
-          }
-          ch.pulse = 1;
-          sound.score(state.combo);
-          spawnParticles(ch.x, chimneyTop + 4, "#4be3ac", 16);
-          spawnPopup(ch.x, chimneyTop - 12, `+${earned} (x${state.combo})`, "#ffd166");
-          state.combo = Math.min(state.combo + 1, 8);
-          syncHud();
-          state.parcels.splice(i, 1);
-          handled = true;
-          break;
+    let scored = false;
+    for (const fl of game.flues) {
+      const top = ROOF_Y - fl.h;
+      const inY = p.y + half >= top && p.y - half <= top + 28;
+      const inX = p.x + half * 0.6 >= fl.x - fl.w * 0.5 && p.x - half * 0.6 <= fl.x + fl.w * 0.5;
+      if (inY && inX) {
+        const pts = 100 * game.chain;
+        game.score += pts;
+        if (game.score > game.best) {
+          game.best = game.score;
+          writeHighScore(game.best);
         }
+        fl.bounce = 1;
+        sfx.chime(game.chain);
+        emitSparks(fl.x, top + 2, "#ecc27a", 15);
+        floatText(fl.x, top - 16, `+${pts}`, "#f2e8d5");
+        game.chain = Math.min(game.chain + 1, 8);
+        updateHud();
+        game.parcels.splice(i, 1);
+        scored = true;
+        break;
       }
     }
 
-    if (handled) continue;
+    if (scored) continue;
 
-    if (parcelBottom >= ROOF_Y) {
-      state.parcels.splice(i, 1);
-      registerMiss(p.x, ROOF_Y, "ROOF MISS");
-    } else if (p.y - halfP > HEIGHT) {
-      state.parcels.splice(i, 1);
-      registerMiss(p.x, HEIGHT - 20, "MISSED");
+    if (p.y + half >= ROOF_Y) {
+      game.parcels.splice(i, 1);
+      loseLife(p.x, ROOF_Y, "MISS");
     }
   }
 
-  for (let i = state.particles.length - 1; i >= 0; i--) {
-    const pt = state.particles[i];
-    pt.life -= dt;
-    if (pt.life <= 0) {
-      state.particles.splice(i, 1);
+  // Particles
+  for (let i = game.sparks.length - 1; i >= 0; i--) {
+    const s = game.sparks[i];
+    s.life -= dt;
+    if (s.life <= 0) {
+      game.sparks.splice(i, 1);
       continue;
     }
-    pt.vy += 260 * dt;
-    pt.x += pt.vx * dt;
-    pt.y += pt.vy * dt;
+    s.vy += 280 * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
   }
 
-  for (let i = state.popups.length - 1; i >= 0; i--) {
-    const pop = state.popups[i];
+  for (let i = game.smoke.length - 1; i >= 0; i--) {
+    const sm = game.smoke[i];
+    sm.life -= dt;
+    if (sm.life <= 0) {
+      game.smoke.splice(i, 1);
+      continue;
+    }
+    sm.x += sm.vx * dt;
+    sm.y += sm.vy * dt;
+    sm.r += 8 * dt;
+  }
+
+  for (let i = game.popups.length - 1; i >= 0; i--) {
+    const pop = game.popups[i];
     pop.life -= dt;
     if (pop.life <= 0) {
-      state.popups.splice(i, 1);
+      game.popups.splice(i, 1);
       continue;
     }
     pop.y += pop.vy * dt;
   }
 }
 
-function draw() {
-  ctx.save();
+function drawSkyline() {
+  for (const b of skyline) {
+    const top = ROOF_Y - b.h;
+    ctx.fillStyle = "#161b26";
+    ctx.fillRect(b.x, top, b.w, b.h);
 
-  if (state.shakeTimer > 0) {
-    const dx = (Math.random() - 0.5) * state.shakeIntensity * 2;
-    const dy = (Math.random() - 0.5) * state.shakeIntensity * 2;
-    ctx.translate(dx, dy);
+    if (b.gable) {
+      ctx.beginPath();
+      ctx.moveTo(b.x - 6, top);
+      ctx.lineTo(b.x + b.w / 2, top - 28);
+      ctx.lineTo(b.x + b.w + 6, top);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Warm lit windows
+    ctx.fillStyle = "rgba(232, 178, 95, 0.55)";
+    for (const [wx, wy] of b.wins) {
+      ctx.fillRect(b.x + wx, top + wy, 14, 18);
+    }
+  }
+}
+
+function drawFlue(fl) {
+  const squish = Math.sin(fl.bounce * Math.PI) * 5;
+  const h = fl.h - squish;
+  const left = fl.x - fl.w * 0.5;
+  const top = ROOF_Y - h;
+
+  // Brick shaft
+  ctx.fillStyle = "#7a3228";
+  ctx.fillRect(left, top, fl.w, h);
+
+  // Subtle mortar stripes
+  ctx.fillStyle = "rgba(24, 12, 10, 0.28)";
+  for (let y = top + 12; y < ROOF_Y - 4; y += 11) {
+    ctx.fillRect(left, y, fl.w, 2);
   }
 
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, ROOF_Y);
-  skyGrad.addColorStop(0, "#071124");
-  skyGrad.addColorStop(1, "#142c4f");
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  // Warm rim glow inside the flue opening
+  ctx.fillStyle = fl.bounce > 0 ? "#ecc27a" : "#d9924c";
+  ctx.fillRect(left + 6, top + 2, fl.w - 12, 5);
 
-  for (const st of state.stars) {
-    const alpha = 0.4 + 0.5 * Math.sin(state.elapsed * 2.2 + st.phase);
-    ctx.fillStyle = `rgba(235, 246, 255, ${alpha.toFixed(2)})`;
+  // Snow-draped cap
+  ctx.fillStyle = "#e6eef5";
+  ctx.fillRect(left - 5, top - 6, fl.w + 10, 9);
+  ctx.fillStyle = "#b8c7d6";
+  ctx.fillRect(left - 5, top + 2, fl.w + 10, 2);
+}
+
+function drawSleigh() {
+  const sl = game.sleigh;
+  ctx.save();
+  ctx.translate(sl.x, sl.y);
+
+  // Gentle pitch when steering
+  ctx.rotate(sl.vx * 0.00018);
+
+  // Fluttering scarf behind sleigh
+  ctx.strokeStyle = "#b83a2d";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-24, -10);
+  const trail = -Math.max(12, Math.abs(sl.vx) * 0.07) * (sl.vx >= 0 ? 1 : -1);
+  ctx.quadraticCurveTo(-24 + trail * 0.6, -10 + Math.sin(game.clock * 12) * 5, -24 + trail, -6);
+  ctx.stroke();
+
+  // Brass runners
+  ctx.strokeStyle = "#d4a359";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-38, 16);
+  ctx.lineTo(36, 16);
+  ctx.quadraticCurveTo(48, 16, 46, 5);
+  ctx.stroke();
+
+  // Runner struts
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-20, 10);
+  ctx.lineTo(-20, 16);
+  ctx.moveTo(18, 10);
+  ctx.lineTo(18, 16);
+  ctx.stroke();
+
+  // Sleigh hull
+  ctx.fillStyle = "#9e2d24";
+  ctx.beginPath();
+  ctx.moveTo(-34, -4);
+  ctx.lineTo(32, -4);
+  ctx.quadraticCurveTo(38, 10, 24, 12);
+  ctx.lineTo(-28, 12);
+  ctx.quadraticCurveTo(-36, 10, -34, -4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Trim
+  ctx.strokeStyle = "#ecc27a";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-33, -3);
+  ctx.lineTo(31, -3);
+  ctx.stroke();
+
+  // Stacked gift silhouette inside
+  ctx.fillStyle = "#4b7f5a";
+  ctx.fillRect(-14, -16, 18, 12);
+  ctx.fillStyle = "#ecc27a";
+  ctx.fillRect(-6, -16, 3, 12);
+
+  ctx.restore();
+}
+
+function drawParcel(p) {
+  const h = p.size * 0.5;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.rot);
+
+  ctx.fillStyle = p.body;
+  ctx.fillRect(-h, -h, p.size, p.size);
+
+  ctx.fillStyle = p.ribbon;
+  ctx.fillRect(-2.5, -h, 5, p.size);
+  ctx.fillRect(-h, -2.5, p.size, 5);
+
+  // Small bow on top
+  ctx.beginPath();
+  ctx.arc(-4, -h - 2, 3, 0, Math.PI * 2);
+  ctx.arc(4, -h - 2, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function render() {
+  ctx.save();
+
+  if (game.shake > 0) {
+    const mag = game.shake * 28;
+    ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+  }
+
+  // Deep winter sky
+  const sky = ctx.createLinearGradient(0, 0, 0, ROOF_Y);
+  sky.addColorStop(0, "#101726");
+  sky.addColorStop(0.65, "#1d2b44");
+  sky.addColorStop(1, "#2f3a52");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // Twinkling stars
+  for (const st of stars) {
+    const a = 0.35 + 0.5 * Math.sin(game.clock * 2.1 + st.twinkle);
+    ctx.fillStyle = `rgba(242, 232, 213, ${a.toFixed(2)})`;
     ctx.beginPath();
     ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.fillStyle = "rgba(255, 244, 204, 0.88)";
+  // Warm harvest-winter moon with soft halo
+  const moonX = W - 118;
+  const moonY = 82;
+  const halo = ctx.createRadialGradient(moonX, moonY, 14, moonX, moonY, 72);
+  halo.addColorStop(0, "rgba(242, 224, 178, 0.32)");
+  halo.addColorStop(1, "rgba(242, 224, 178, 0)");
+  ctx.fillStyle = halo;
   ctx.beginPath();
-  ctx.arc(WIDTH - 110, 86, 28, 0, Math.PI * 2);
+  ctx.arc(moonX, moonY, 72, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "rgba(240, 248, 255, 0.72)";
-  for (const flake of state.snow) {
+  ctx.fillStyle = "#f2e4c2";
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 26, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawSkyline();
+
+  // Rising smoke puffs
+  for (const sm of game.smoke) {
+    const alpha = Math.max(0, (sm.life / sm.maxLife) * 0.28);
+    ctx.fillStyle = `rgba(218, 226, 235, ${alpha.toFixed(2)})`;
     ctx.beginPath();
-    ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+    ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  ctx.fillStyle = "#1a2438";
-  ctx.fillRect(0, ROOF_Y, WIDTH, HEIGHT - ROOF_Y);
-  ctx.fillStyle = "#dceeff";
-  ctx.fillRect(0, ROOF_Y - 6, WIDTH, 10);
-
-  for (const ch of state.chimneys) {
-    const left = ch.x - ch.w * 0.5;
-    const top = ROOF_Y - ch.h;
-
-    ctx.fillStyle = ch.pulse > 0 ? "#e05a47" : "#9e3b33";
-    ctx.fillRect(left, top, ch.w, ch.h);
-
-    ctx.fillStyle = "#eef7ff";
-    ctx.fillRect(left - 4, top - 5, ch.w + 8, 8);
-
-    ctx.fillStyle = ch.pulse > 0 ? "#4be3ac" : "#ffd166";
-    ctx.fillRect(left + 6, top + 3, ch.w - 12, 4);
+  // Foreground snow drifts
+  ctx.fillStyle = "rgba(235, 242, 248, 0.65)";
+  for (const f of snow) {
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  const sl = state.sleigh;
-  ctx.save();
-  ctx.translate(sl.x, sl.y);
-
-  ctx.strokeStyle = "#ffd166";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-sl.width * 0.45, sl.height * 0.55);
-  ctx.lineTo(sl.width * 0.48, sl.height * 0.55);
-  ctx.quadraticCurveTo(sl.width * 0.58, sl.height * 0.55, sl.width * 0.56, sl.height * 0.25);
-  ctx.stroke();
-
-  ctx.fillStyle = "#ff5964";
-  ctx.beginPath();
-  ctx.moveTo(-sl.width * 0.45, -4);
-  ctx.lineTo(sl.width * 0.45, -4);
-  ctx.lineTo(sl.width * 0.32, sl.height * 0.42);
-  ctx.lineTo(-sl.width * 0.35, sl.height * 0.42);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = "#4be3ac";
-  ctx.fillRect(-10, -16, 20, 12);
-  ctx.fillStyle = "#ffd166";
-  ctx.fillRect(-2, -16, 4, 12);
-
-  ctx.restore();
-
-  for (const p of state.parcels) {
+  // Subtle aiming plumb line while playing
+  if (game.phase === "running") {
     ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.rotation);
-    const half = p.size * 0.5;
-    ctx.fillStyle = p.color;
-    ctx.fillRect(-half, -half, p.size, p.size);
-    ctx.fillStyle = p.ribbon;
-    ctx.fillRect(-3, -half, 6, p.size);
-    ctx.fillRect(-half, -3, p.size, 6);
+    ctx.setLineDash([4, 8]);
+    ctx.strokeStyle = "rgba(236, 194, 122, 0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(game.sleigh.x, game.sleigh.y + 20);
+    ctx.lineTo(game.sleigh.x, ROOF_Y - 12);
+    ctx.stroke();
     ctx.restore();
   }
 
-  for (const pt of state.particles) {
-    const alpha = Math.max(0, pt.life / pt.maxLife);
-    ctx.fillStyle = pt.color;
-    ctx.globalAlpha = alpha;
-    ctx.fillRect(pt.x - pt.size * 0.5, pt.y - pt.size * 0.5, pt.size, pt.size);
+  // Rooftop ledge
+  ctx.fillStyle = "#1c1816";
+  ctx.fillRect(0, ROOF_Y, W, H - ROOF_Y);
+  ctx.fillStyle = "#dde7f0";
+  ctx.fillRect(0, ROOF_Y - 5, W, 9);
+  ctx.fillStyle = "#b0c0cf";
+  ctx.fillRect(0, ROOF_Y + 3, W, 3);
+
+  for (const fl of game.flues) drawFlue(fl);
+  for (const p of game.parcels) drawParcel(p);
+  drawSleigh();
+
+  // Sparks
+  for (const s of game.sparks) {
+    ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+    ctx.fillStyle = s.color;
+    ctx.fillRect(s.x - s.size * 0.5, s.y - s.size * 0.5, s.size, s.size);
   }
   ctx.globalAlpha = 1;
 
-  ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+  // Score popups
+  ctx.font = '700 16px "Courier New", Courier, monospace';
   ctx.textAlign = "center";
-  for (const pop of state.popups) {
+  for (const pop of game.popups) {
     ctx.globalAlpha = Math.min(1, pop.life * 1.4);
     ctx.fillStyle = pop.color;
     ctx.fillText(pop.text, pop.x, pop.y);
@@ -478,82 +611,71 @@ function draw() {
   ctx.restore();
 }
 
-let lastTime = performance.now();
+let prev = performance.now();
 function loop(now) {
-  const dt = Math.min((now - lastTime) / 1000, 0.05);
-  lastTime = now;
-
-  update(dt);
-  draw();
+  const dt = Math.min((now - prev) / 1000, 0.05);
+  prev = now;
+  step(dt);
+  render();
   requestAnimationFrame(loop);
 }
 
+// Input handlers
 window.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-    state.keys.left = true;
-    state.pointerActive = false;
+    game.keys.left = true;
+    game.dragging = false;
   } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-    state.keys.right = true;
-    state.pointerActive = false;
+    game.keys.right = true;
+    game.dragging = false;
   } else if (e.code === "Space" || e.key === "ArrowDown") {
     e.preventDefault();
-    if (state.mode === "playing") {
-      dropParcel();
-    }
+    releaseParcel();
   } else if (e.key === "p" || e.key === "P") {
     togglePause();
   } else if (e.key === "m" || e.key === "M") {
-    sound.muted = !sound.muted;
-    syncHud();
+    sfx.toggleMute();
+    updateHud();
   }
 });
 
 window.addEventListener("keyup", (e) => {
-  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-    state.keys.left = false;
-  } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-    state.keys.right = false;
-  }
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") game.keys.left = false;
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") game.keys.right = false;
 });
 
-function clientXToCanvasX(clientX) {
+function toCanvasX(clientX) {
   const rect = canvas.getBoundingClientRect();
-  if (rect.width <= 0) return WIDTH / 2;
-  return ((clientX - rect.left) / rect.width) * WIDTH;
+  return rect.width > 0 ? ((clientX - rect.left) / rect.width) * W : W / 2;
 }
 
 canvas.addEventListener("pointerdown", (e) => {
-  if (state.mode !== "playing") return;
-  state.pointerActive = true;
-  state.pointerTargetX = clientXToCanvasX(e.clientX);
-  dropParcel();
+  if (game.phase !== "running") return;
+  game.dragging = true;
+  game.targetX = toCanvasX(e.clientX);
+  releaseParcel();
 });
 
 canvas.addEventListener("pointermove", (e) => {
-  if (!state.pointerActive || state.mode !== "playing") return;
-  state.pointerTargetX = clientXToCanvasX(e.clientX);
+  if (!game.dragging || game.phase !== "running") return;
+  game.targetX = toCanvasX(e.clientX);
 });
 
 window.addEventListener("pointerup", () => {
-  state.pointerActive = false;
+  game.dragging = false;
 });
 
-startBtn.addEventListener("click", () => {
-  if (state.mode === "paused") {
-    togglePause();
-  } else {
-    startGame();
-  }
+ui.playBtn.addEventListener("click", () => {
+  if (game.phase === "paused") togglePause();
+  else startRun();
 });
 
-pauseBtn.addEventListener("click", togglePause);
+ui.pauseBtn.addEventListener("click", togglePause);
 
-muteBtn.addEventListener("click", () => {
-  sound.muted = !sound.muted;
-  syncHud();
+ui.audioBtn.addEventListener("click", () => {
+  sfx.toggleMute();
+  updateHud();
 });
 
-syncHud();
+updateHud();
 requestAnimationFrame(loop);
-
-
