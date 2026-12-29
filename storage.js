@@ -1,4 +1,5 @@
 const KEY = "soot_and_ribbon.hi";
+
 export function readHighScore() {
   try {
     const raw = window.localStorage.getItem(KEY);
@@ -8,10 +9,11 @@ export function readHighScore() {
     return 0;
   }
 }
+
 export function writeHighScore(score) {
   try {
     window.localStorage.setItem(KEY, String(Math.floor(score)));
   } catch {
-    
+    // Private browsing or blocked storage
   }
 }

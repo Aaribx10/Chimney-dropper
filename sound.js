@@ -3,6 +3,7 @@ export class Foley {
     this.ctx = null;
     this.muted = false;
   }
+
   unlock() {
     if (this.muted) return null;
     if (!this.ctx) {
@@ -14,10 +15,13 @@ export class Foley {
     }
     return this.ctx;
   }
+
   toggleMute() {
     this.muted = !this.muted;
     return this.muted;
   }
+
+  // Soft whistle on release
   drop() {
     const ctx = this.unlock();
     if (!ctx) return;
@@ -37,16 +41,20 @@ export class Foley {
     osc.start(t);
     osc.stop(t + 0.15);
   }
+
+  // Two-voice brass/bell chime scaled by combo chain
   chime(chain) {
     const ctx = this.unlock();
     if (!ctx) return;
     const t = ctx.currentTime;
     const root = 440 * Math.pow(1.06, Math.min(chain - 1, 9) * 2);
+
     [1, 1.5].forEach((ratio, idx) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = idx === 0 ? "triangle" : "sine";
       osc.frequency.setValueAtTime(root * ratio, t + idx * 0.035);
+
       const peak = idx === 0 ? 0.11 : 0.07;
       g.gain.setValueAtTime(0.001, t + idx * 0.035);
       g.gain.linearRampToValueAtTime(peak, t + idx * 0.035 + 0.01);
@@ -57,6 +65,8 @@ export class Foley {
       osc.stop(t + 0.36);
     });
   }
+
+  // Muffled roof thud on miss
   thud() {
     const ctx = this.unlock();
     if (!ctx) return;
@@ -81,3 +91,4 @@ export class Foley {
     osc.stop(t + 0.23);
   }
 }
+

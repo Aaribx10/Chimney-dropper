@@ -1,49 +1,52 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title> Gift Santa Game</title>
-  <link rel="stylesheet" src="style.css" />
-
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soot &amp; Ribbon</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-       <main class="cabinet">
-        <header class="scoreboard" aria-label="Game Status">
-          <div class="readout">
-            <span class="readout">SCORE</span>
-            <span id="score" class="value">0000</span>
-          </div>
-          <div class="readout">
-            <span class="label"> HIGH </span>
-            <span id="best" class="value">0000</span>
-          </div>
-          <div class="readout streak">
-            <span class="label">LIVES</span>
-            <span id="chain" class="value">1x</span>
-          </div>
-          <div class="readout">
-            <span class="label"> LIVES </span>
-            <span id="lives" class="value hearts" aria-label="3 LIVES remaining."> ♦ ♦ ♦ </span>
-          </div>
-          <div class="actions">
-            <button id="audio-btn" class="ctrl-btn" type="button" title=" Mute / UnMute (M)">SFX ON</button>
-            <button id="pause-btn" class="ctrl-btn" type="button" title=" Pause / Resume (P)">PAUSE</button>
-          </div>
-        </header>
-        <div class="viewport">
-          <canvas id="stage" width="800" height="560"></canvas>
-           <section id="sheet" class="sheet" aria-live="polite">
-              <h1 id="sheet-title">GIFT SANTA GAME</h1>
-              <p id="sheet-copy">
-                Drop presents and have fun!
-              </p>
-              <p id="sheet-score" class="summary" hidden></p>
-              <button id="play-btn" class="launch-btn" type="button"> BEGIN ROUTE </button>
-              <p class="controls-note">← / → or A / D to steer · Space / Click to drop · P pause · M sound</p>
-           </section>
-        </div>
-       </main>
-       <script type="module" src="script.js"></script>
+  <main class="cabinet">
+    <header class="scoreboard" aria-label="Game status">
+      <div class="readout">
+        <span class="label">SCORE</span>
+        <span id="score" class="value">0000</span>
+      </div>
+      <div class="readout">
+        <span class="label">HIGH</span>
+        <span id="best" class="value">0000</span>
+      </div>
+      <div class="readout streak">
+        <span class="label">CHAIN</span>
+        <span id="chain" class="value">1x</span>
+      </div>
+      <div class="readout">
+        <span class="label">LIVES</span>
+        <span id="lives" class="value hearts" aria-label="3 lives remaining">♦ ♦ ♦</span>
+      </div>
+      <div class="actions">
+        <button id="audio-btn" class="ctrl-btn" type="button" title="Mute / Unmute (M)">SFX ON</button>
+        <button id="pause-btn" class="ctrl-btn" type="button" title="Pause / Resume (P)">PAUSE</button>
+      </div>
+    </header>
+
+    <div class="viewport">
+      <canvas id="stage" width="800" height="560"></canvas>
+
+      <section id="sheet" class="sheet" aria-live="polite">
+        <h1 id="sheet-title">Soot &amp; Ribbon</h1>
+        <p id="sheet-copy">
+          Drift across the snowy gables and drop wrapped parcels straight down the flues. Keep your chain alive before dawn.
+        </p>
+        <p id="sheet-score" class="summary" hidden></p>
+        <button id="play-btn" class="launch-btn" type="button">Begin Route</button>
+        <p class="controls-note">	
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="script.js"></script>
 </body>
 </html>
+
