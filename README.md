@@ -1,23 +1,35 @@
-# Chimney Dropper
+# Santa Gift Game
 
-A modular HTML5 Canvas arcade game built for Shipmas. Steer across a winter night sky, drop gift parcels into moving chimneys, build combo multipliers, and track your best score.
+A small rooftop delivery game I put together for Shipmas. You pilot a sleigh over a sleepy winter village and try to drop wrapped parcels down moving brick chimneys before missing three times.
 
-## Controls
-- **Move:** `Left` / `Right` arrows, `A` / `D`, or drag on canvas
-- **Drop Parcel:** `Space`, `Down` arrow, or click/tap canvas
-- **Pause / Resume:** `P`
-- **Mute / Unmute:** `M`
+## How to Play
+- **Steer:** `←` / `→` or `A` / `D` (you can also click and drag on the canvas)
+- **Drop a parcel:** `Space`, `↓`, or click/tap
+- **Pause:** `P`
+- **Mute / unmute SFX:** `M`
 
-## Project Layout
-- `index.html` — Canvas stage, HUD markup, and module entry point
-- `styles.css` — Layout and theme styling
-- `js/sound.js` — Synthesized Web Audio sound effects
-- `js/storage.js` — `localStorage` best-score persistence
-- `js/game.js` — Physics, collision detection, particles, and game loop
+Landing consecutive drops builds your chain multiplier up to `8x`. Chimneys speed up gradually as your score climbs, so you have to lead your drops a bit using the sleigh's momentum.
 
-## Run Locally
-ES modules require a local HTTP server:
+## Running It Locally
+Since `script.js` is loaded as an ES module, opening `index.html` directly via `file://` will get blocked by browser CORS rules. Just serve the folder with whatever you have handy:
 
 ```bash
 npx serve .
 ```
+
+or with Python:
+
+```bash
+python -m http.server 8000
+```
+
+## What's Inside
+-index.html
+-style.css
+-script.js
+-sound.js
+-storage.js
+
+## Notes
+- Everything renders on a fixed `800×560` HTML5 Canvas that scales down cleanly on smaller screens.
+- Tested with keyboard and pointer/touch drag.

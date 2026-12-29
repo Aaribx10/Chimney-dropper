@@ -1,5 +1,5 @@
-import { Foley } from "./audio.js";
-import { readHighScore, writeHighScore } from "./store.js";
+import { Foley } from "sound.js";
+import { readHighScore, writeHighScore } from "storage.js";
 
 const canvas = document.getElementById("stage");
 const ctx = canvas.getContext("2d");
